@@ -20,23 +20,64 @@ on:
         default: 'main'
         type: string
 
-# Required by the reusable deploy workflow. Forks default to read-only tokens.
 permissions:
-  actions: write
   contents: read
 
+# Inline copy of the reusable deploy workflow's build, without deploy, plus a Maven Central mirror:
+#
+#   setup ──► matrix (branch × JDK) ──► build: blackhole Central ──► mirror ──► mvnw install
 jobs:
-  deploy:
-    uses: spring-cloud/spring-cloud-github-actions/.github/workflows/deploy.yml@5c311f30a39682b7db09afe9930e14ea1b472927 # v1.1.5
-    with:
-      branches: ${{ inputs.branches }}
-      # Forks lack deploy credentials: build and test only, skip deploy.
-      custom_build_command: ${{ github.repository_owner != 'spring-cloud' && './mvnw clean install -Pspring -B -U' || '' }}
-    # Placeholder usernames: forks have no secrets, and empty usernames fail Maven settings setup.
-    secrets:
-      ARTIFACTORY_USERNAME: ${{ secrets.ARTIFACTORY_USERNAME || 'fork' }}
-      ARTIFACTORY_PASSWORD: ${{ secrets.ARTIFACTORY_PASSWORD }}
-      COMMERCIAL_ARTIFACTORY_USERNAME: ${{ secrets.COMMERCIAL_ARTIFACTORY_USERNAME || 'fork' }}
-      COMMERCIAL_ARTIFACTORY_PASSWORD: ${{ secrets.COMMERCIAL_ARTIFACTORY_PASSWORD }}
-      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - name: Determine branches and JDK versions
+        id: set-matrix
+        uses: spring-cloud/spring-cloud-github-actions/.github/actions/determine-matrix@5c311f30a39682b7db09afe9930e14ea1b472927 # v1.1.5
+        with:
+          repository: ${{ github.repository }}
+          event-name: ${{ github.event_name }}
+          ref-name: ${{ github.ref_name }}
+          branches: ${{ inputs.branches }}
+
+  build:
+    name: Build ${{ matrix.branch }} (JDK ${{ matrix.java-version }})
+    needs: setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Step conditions can't read secrets
+      HAS_MAVEN_MIRROR: ${{ secrets.MAVEN_MIRROR_URL != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.setup.outputs.matrix) }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.branch }}
+
+      - name: Set up JDK ${{ matrix.java-version }}
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java-version }}
+          # cache: maven
+
+      # Proves the build doesn't bypass the mirror
+      - name: Blackhole Maven Central
+        if: ${{ env.HAS_MAVEN_MIRROR == 'true' }}
+        uses: mhalbritter/maven-central-proxying/.github/actions/blackhole-maven-central@main
+
+      - name: Set up Maven Central mirror
+        if: ${{ env.HAS_MAVEN_MIRROR == 'true' }}
+        uses: mhalbritter/maven-central-proxying/.github/actions/maven-central-mirror@main
+        with:
+          url: ${{ secrets.MAVEN_MIRROR_URL }}
+          username: ${{ secrets.MAVEN_MIRROR_USERNAME }}
+          password: ${{ secrets.MAVEN_MIRROR_PASSWORD }}
+
+      - name: Build
+        run: ./mvnw clean install -Pspring -B -U
