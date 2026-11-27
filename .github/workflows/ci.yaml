@@ -20,11 +20,18 @@ on:
         default: 'main'
         type: string
 
+# Required by the reusable deploy workflow. Forks default to read-only tokens.
+permissions:
+  actions: write
+  contents: read
+
 jobs:
   deploy:
     uses: spring-cloud/spring-cloud-github-actions/.github/workflows/deploy.yml@5c311f30a39682b7db09afe9930e14ea1b472927 # v1.1.5
     with:
       branches: ${{ inputs.branches }}
+      # Forks lack deploy credentials: build and test only, skip deploy.
+      custom_build_command: ${{ github.repository_owner != 'spring-cloud' && './mvnw clean install -Pspring -B -U' || '' }}
     secrets:
       ARTIFACTORY_USERNAME: ${{ secrets.ARTIFACTORY_USERNAME }}
       ARTIFACTORY_PASSWORD: ${{ secrets.ARTIFACTORY_PASSWORD }}
