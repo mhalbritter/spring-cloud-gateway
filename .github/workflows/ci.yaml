@@ -32,10 +32,11 @@ jobs:
       branches: ${{ inputs.branches }}
       # Forks lack deploy credentials: build and test only, skip deploy.
       custom_build_command: ${{ github.repository_owner != 'spring-cloud' && './mvnw clean install -Pspring -B -U' || '' }}
+    # Placeholder usernames: forks have no secrets, and empty usernames fail Maven settings setup.
     secrets:
-      ARTIFACTORY_USERNAME: ${{ secrets.ARTIFACTORY_USERNAME }}
+      ARTIFACTORY_USERNAME: ${{ secrets.ARTIFACTORY_USERNAME || 'fork' }}
       ARTIFACTORY_PASSWORD: ${{ secrets.ARTIFACTORY_PASSWORD }}
-      COMMERCIAL_ARTIFACTORY_USERNAME: ${{ secrets.COMMERCIAL_ARTIFACTORY_USERNAME }}
+      COMMERCIAL_ARTIFACTORY_USERNAME: ${{ secrets.COMMERCIAL_ARTIFACTORY_USERNAME || 'fork' }}
       COMMERCIAL_ARTIFACTORY_PASSWORD: ${{ secrets.COMMERCIAL_ARTIFACTORY_PASSWORD }}
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
