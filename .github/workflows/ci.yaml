@@ -7,10 +7,6 @@ on:
       - main
       - 4.3.x
 
-  # Scheduled builds run daily at midnight UTC
-  schedule:
-    - cron: '0 0 * * *'
-
   # Manual trigger with optional branch override
   workflow_dispatch:
     inputs:
